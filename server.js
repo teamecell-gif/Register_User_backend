@@ -8,24 +8,27 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// 1. Updated URIs (Removed CEO)
+/* 🔥 DB URI MAPPING */
 const DB_MAPPING = {
+  consonite: process.env.MONGO_URI_CONSONITE, // ⭐ added
   wallstreet: process.env.MONGO_URI_WALLSTREET,
   ipl: process.env.MONGO_URI_IPL,
   startup: process.env.MONGO_URI_STARTUP,
   jugaad: process.env.MONGO_URI_JUGAAD
 };
 
-// 2. Collection Mapper: Tells the code which table to look at
+/* 🔥 COLLECTION MAPPING */
 const COLLECTION_MAPPING = {
+  consonite: 'tickets',   // ⭐ consonite collection name
   wallstreet: 'users',
   startup: 'startups',
-  ipl: 'teams',    // As per your update
-  jugaad: 'teams'  // As per your update
+  ipl: 'teams',
+  jugaad: 'teams'
 };
 
 app.get('/api/export', async (req, res) => {
   const { event } = req.query;
+
   const uri = DB_MAPPING[event];
   const collectionName = COLLECTION_MAPPING[event];
 
@@ -34,42 +37,51 @@ app.get('/api/export', async (req, res) => {
   }
 
   const client = new MongoClient(uri);
+
   try {
     await client.connect();
-    const db = client.db('test'); 
-    
-    // Dynamically select the collection (users or teams)
+
+    const db = client.db('test'); // change if db name different
     const data = await db.collection(collectionName).find({}).toArray();
 
     if (!data.length) {
-      return res.status(404).send(`No data found in the ${collectionName} collection.`);
+      return res.status(404).send(`No data found in ${collectionName}`);
     }
 
-    // Dynamic Headers
+    // 🔥 dynamic headers
     const keys = new Set();
     data.forEach(item => {
       Object.keys(item).forEach(key => {
-        if (key !== '__v' && key !== '_id') keys.add(key);
+        if (key !== "__v" && key !== "_id") keys.add(key);
       });
     });
 
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet(`${event} Data`);
-    
+
     sheet.columns = Array.from(keys).map(key => ({
       header: key.toUpperCase(),
       key: key,
-      width: 20
+      width: 25
     }));
 
     sheet.addRows(data);
 
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename=${event}_export.xlsx`);
-    
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename=${event}_export.xlsx`
+    );
+
     await workbook.xlsx.write(res);
+    res.end();
+
   } catch (err) {
-    console.error("Export Error:", err);
+    console.error("❌ Export Error:", err);
     res.status(500).send("Database connection failed.");
   } finally {
     await client.close();
@@ -78,5 +90,5 @@ app.get('/api/export', async (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
-  console.log(`✅ Server live at http://localhost:${PORT}`);
+  console.log(`✅ Export server running on ${PORT}`);
 });
